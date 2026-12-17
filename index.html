@@ -1,0 +1,635 @@
+<!doctype html><html lang="ja"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="単語帳"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#E8ECF0"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"></head><body>
+<title>例文単語帳</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+/* Layout: one narrow column; the quiz card is a ruled index card (red head line, blue rules) */
+:root {
+  --bg: #E8ECF0;
+  --card: #FFFFFF;
+  --ink: #1B2430;
+  --muted: #5A6676;
+  --line: #D3DAE2;
+  --rule: #DCE6F2;
+  --margin: #D2555A;
+  --accent: #2B5A8C;
+  --accent-ink: #FFFFFF;
+  --ok: #2F7D55;
+  --mid: #B07A12;
+  --ng: #C2383B;
+  --chip: #F2F5F8;
+  --en: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --ja: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161C; --card: #1A2129; --ink: #E5EAF0; --muted: #93A0AE; --line: #2A3440;
+    --rule: #232D38; --margin: #A9484C; --accent: #86B2E3; --accent-ink: #0F1720;
+    --ok: #6CC495; --mid: #E2B652; --ng: #F07C7C; --chip: #212A33; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161C; --card: #1A2129; --ink: #E5EAF0; --muted: #93A0AE; --line: #2A3440;
+  --rule: #232D38; --margin: #A9484C; --accent: #86B2E3; --accent-ink: #0F1720;
+  --ok: #6CC495; --mid: #E2B652; --ng: #F07C7C; --chip: #212A33; color-scheme: dark;
+}
+html, body { min-height: 100%; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--ja); font-size: 15px; line-height: 1.7;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+.wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+header.top h1 { font-size: 20px; margin: 0; letter-spacing: .02em; text-wrap: balance; }
+.save { font-size: 12px; color: var(--muted); }
+.save.warn { color: var(--mid); }
+
+.lists { display: flex; gap: 8px; flex-wrap: wrap; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--chip); border: 1px solid var(--line); border-radius: 10px; }
+.seg button { border: none; background: none; border-radius: 8px; padding: 9px 8px; font-size: 15px; font-weight: 500; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+.segnote { margin: -10px 0 0; font-size: 13px; color: var(--muted); }
+details.ex { font-size: 14px; }
+details.ex summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+details.ex .en { font-family: var(--en); font-size: 17px; margin: 6px 0 2px; }
+details.ex .en b { color: var(--accent); }
+details.ex .ja { color: var(--muted); margin: 0; }
+.chip { border: 1px solid var(--line); background: var(--chip); border-radius: 999px; padding: 4px 14px; font-size: 14px; }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.stat { background: var(--card); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.stat b { font-size: 22px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stat span { font-size: 12px; color: var(--muted); }
+
+.modes { display: flex; flex-direction: column; gap: 10px; }
+.mode { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.mode:hover:not(:disabled) { border-color: var(--accent); }
+.mode:disabled { opacity: .5; cursor: default; }
+.mode .t { font-weight: 700; font-size: 16px; }
+.mode .d { font-size: 13px; color: var(--muted); }
+.mode .n { font-family: var(--en); font-size: 22px; font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; }
+.opt { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.opt select { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
+.linkbtn { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+
+/* quiz */
+.qbar { display: flex; align-items: center; gap: 12px; }
+.qbar .count { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.progress { flex: 1; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+
+.card {
+  background: var(--card); border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 6px 20px rgba(20,40,70,.07);
+  border-top: 3px solid var(--margin);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 35px, var(--rule) 35px, var(--rule) 36px);
+  background-position: 0 14px;
+  padding: 22px 22px 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0;
+}
+.sentence { font-family: var(--en); font-size: clamp(21px, 5.2vw, 27px); line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+.sentence b { font-weight: 700; color: var(--accent); }
+.solo { font-family: var(--en); font-weight: 700; color: var(--accent); font-size: clamp(34px, 9vw, 48px); line-height: 1.2; margin: 8px 0 4px; overflow-wrap: anywhere; }
+.stage { font-size: 11px; letter-spacing: .1em; color: var(--muted); }
+.opt input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.speak { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; font-size: 13px; color: var(--muted); background-color: var(--card); }
+.hint { font-size: 12px; color: var(--muted); }
+.reveal { align-self: stretch; background: var(--accent); color: var(--accent-ink); border: none; border-radius: 8px; padding: 14px; font-weight: 700; font-size: 16px; }
+
+.ans { display: flex; flex-direction: column; gap: 14px; border-top: 1px dashed var(--line); padding-top: 14px; background: var(--card); }
+.ans h3 { margin: 0 0 2px; font-size: 11px; letter-spacing: .12em; color: var(--muted); font-weight: 500; }
+.ans p { margin: 0; }
+.j1 { font-size: 15px; }
+.j1 .sep { color: var(--muted); margin: 0 .35em; }
+.j2 { font-size: 17px; font-weight: 500; }
+.word { display: flex; flex-direction: column; gap: 2px; background: var(--chip); border-radius: 8px; padding: 10px 12px; }
+.word .hw { font-family: var(--en); font-size: 19px; font-weight: 600; }
+.word .m { font-size: clamp(20px, 5.4vw, 24px); font-weight: 700; line-height: 1.45; margin: 2px 0; }
+.word .top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.word .kana { font-size: 14px; color: var(--muted); }
+.word .kana b { color: var(--ink); font-weight: 700; }
+.word .u { font-size: 13px; color: var(--muted); }
+.word .e { font-size: 13px; margin-top: 4px; padding-top: 6px; border-top: 1px dotted var(--line); }
+.word .e i { font-style: normal; font-size: 11px; letter-spacing: .1em; color: var(--muted); margin-right: .6em; }
+.hist { font-size: 12px; color: var(--muted); }
+
+.grades { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.g { border: 2px solid currentColor; background: var(--card); border-radius: 10px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 0; }
+.g .s { font-size: 26px; line-height: 1.2; font-weight: 700; }
+.g .l { font-size: 12px; color: var(--ink); }
+.g.o { color: var(--ok); } .g.t { color: var(--mid); } .g.x { color: var(--ng); }
+.g:hover { background: var(--chip); }
+
+/* done */
+.done { background: var(--card); border-radius: 10px; border: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.done h2 { margin: 0; font-size: 18px; }
+.tally { display: flex; gap: 18px; font-size: 18px; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.tally .o { color: var(--ok); } .tally .t { color: var(--mid); } .tally .x { color: var(--ng); }
+.primary { background: var(--accent); color: var(--accent-ink); border: none; border-radius: 8px; padding: 12px 18px; font-weight: 700; align-self: flex-start; }
+
+/* table */
+.tablebox { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-weight: 500; color: var(--muted); font-size: 12px; white-space: nowrap; }
+td.w { font-family: var(--en); font-size: 15px; white-space: nowrap; }
+td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+.boxdots { letter-spacing: 1px; color: var(--accent); white-space: nowrap; }
+.boxdots .off { color: var(--line); }
+.res-o { color: var(--ok); } .res-t { color: var(--mid); } .res-x { color: var(--ng); }
+.empty { padding: 30px 16px; color: var(--muted); text-align: center; }
+.syncnote { margin: 0; font-size: 13px; color: var(--muted); }
+.syncmsg { margin: 0; font-size: 14px; }
+.syncmsg:empty { display: none; }
+.done textarea { font: 12px ui-monospace, Menlo, monospace; color: var(--ink); background: var(--chip); border: 1px solid var(--line); border-radius: 8px; padding: 8px; height: 90px; resize: vertical; width: 100%; box-sizing: border-box; }
+.primary:disabled { opacity: .5; cursor: default; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap" id="app">
+  <header class="top"><h1>例文単語帳</h1><span class="save" id="save">記録を読み込み中…</span></header>
+  <div class="empty">単語リストを読み込んでいます…</div>
+</div>
+
+<script>
+(() => {
+  const HOUR = 36e5;
+  const INTERVALS = [0, 6, 24, 72, 168, 384, 840]; // 箱ごとの次回出題までの時間（6時間, 1日, 3日, 7日, 16日, 35日）
+  const MASTER_BOX = 4;
+  const RETRY_GAP = 5; // × の単語は5問後にもう一度出す
+  const MARK = { o: "◯", t: "△", x: "×" };
+
+  const S = {
+    lists: [], listId: null, items: [], prog: {}, db: null, dbTried: false,
+    view: "home", queue: [], pos: 0, stage: 0, tally: { o: 0, t: 0, x: 0 }, answered: 0,
+    newCount: lsGet("newCount", "10"),
+    wordFirst: lsGet("wordFirst", "1") === "1",
+    study: lsGet("study", "sentence") === "word" ? "word" : "sentence", // sentence = 例文で学習, word = 単語だけ
+    limit: lsGet("limit", "20"),
+  };
+
+  function lsGet(k, d) { try { const v = localStorage.getItem("tango:" + k); return v == null ? d : v; } catch { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem("tango:" + k, v); } catch {} }
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const boldify = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  const plain = s => s.replace(/\*\*/g, "");
+  const startOfDay = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // 単語だけモードの記録は例文モードと別に持つ（リストIDに -w を付ける）
+  const progKey = () => S.listId + (S.study === "word" ? "-w" : "");
+  const docId = id => progKey() + "." + id;
+
+  // ---------- 記録の保存先（db が使えなければこの端末のブラウザ） ----------
+  async function loadProgress() {
+    const map = {};
+    if (S.db) {
+      try {
+        const snap = await S.db.collection("progress").where("list", "==", progKey()).get();
+        // 同じ単語の記録が2つあるときは、最後に答えたほうを使う
+        snap.docs.forEach(d => { const v = d.data(); if (v && (!map[v.item] || (v.last || 0) > (map[v.item].last || 0))) map[v.item] = v; });
+        S.prog = map; return;
+      } catch (e) { console.warn(e); }
+    }
+    try { Object.assign(map, JSON.parse(lsGet("prog:" + progKey(), "{}"))); } catch {}
+    S.prog = map;
+  }
+  let writeChain = Promise.resolve();
+  function saveRecord(rec) {
+    S.prog[rec.item] = rec;
+    if (S.db) {
+      // 保存先は答えた時点で決めておく（保存待ちの間にリストやモードを切り替えても、ずれないように）
+      const path = "progress/" + rec.list + "." + rec.item;
+      writeChain = writeChain.then(() => S.db.doc(path).set(rec))
+        .then(() => setSave("記録しました", false))
+        .catch(e => { console.warn(e); setSave("記録に失敗しました。通信を確認してください", true); });
+    } else {
+      lsSet("prog:" + progKey(), JSON.stringify(S.prog));
+    }
+  }
+  function setSave(msg, warn) { const el = document.getElementById("save"); if (el) { el.textContent = msg; el.classList.toggle("warn", !!warn); } }
+  function saveLabel() {
+    if (S.db) setSave("記録はクラウドに保存されます", false);
+    else if (S.dbTried) setSave(IN_CLAUDE ? "記録はこの端末にだけ保存されます" : "記録はこの端末に保存されます", IN_CLAUDE);
+    else setSave("記録を読み込み中…", false);
+  }
+
+  // ---------- 記録の書き出し・取り込み（オフライン版と claude.ai 版の間で記録を移す） ----------
+  const IN_CLAUDE = !!(window.claude && window.claude.use);
+  const LS_PROG = "tango:prog:";
+  const R3 = ["o", "t", "x"];
+  const num = v => (typeof v === "number" && isFinite(v)) ? v : 0;
+  // 貼り付けられた記録は形を確かめて、決まった項目だけを持つ形に作り直す
+  function cleanRecord(r) {
+    if (!r || typeof r !== "object") return null;
+    const ok = s => typeof s === "string" && /^[^/\s]{1,80}$/.test(s);
+    if (!ok(r.list) || !ok(r.item) || !num(r.last)) return null;
+    return {
+      list: r.list, item: r.item,
+      box: Math.max(0, Math.min(INTERVALS.length - 1, Math.round(num(r.box)))),
+      due: num(r.due), last: num(r.last), lastR: R3.includes(r.lastR) ? r.lastR : "x",
+      o: Math.round(num(r.o)), t: Math.round(num(r.t)), x: Math.round(num(r.x)),
+      hist: (Array.isArray(r.hist) ? r.hist : []).filter(e => Array.isArray(e) && num(e[0]) && R3.includes(e[1])).map(e => [e[0], e[1]]).slice(-30),
+    };
+  }
+  // 全リスト・両モードの記録を集める（同じ単語が2つあれば、最後に答えたほう）
+  async function allRecords() {
+    const raw = [];
+    if (S.db) {
+      const snap = await S.db.collection("progress").get();
+      snap.docs.forEach(d => raw.push(d.data()));
+    } else {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || !k.startsWith(LS_PROG)) continue;
+          Object.values(JSON.parse(localStorage.getItem(k)) || {}).forEach(v => raw.push({ ...v, list: k.slice(LS_PROG.length) }));
+        }
+      } catch {}
+    }
+    const map = {};
+    raw.map(cleanRecord).filter(Boolean).forEach(r => { const k = r.list + "." + r.item; if (!map[k] || r.last > map[k].last) map[k] = r; });
+    return map;
+  }
+  async function exportRecords() {
+    const recs = Object.values(await allRecords());
+    return { text: JSON.stringify({ app: "tango", v: 1, at: Date.now(), records: recs }), n: recs.length };
+  }
+  async function importRecords(text, onStep) {
+    let data;
+    try { data = JSON.parse(text.trim()); } catch { throw new Error("貼り付けた内容を読めませんでした。「記録をコピー」で写した文字を、そのまま全部貼り付けてください。"); }
+    if (!data || data.app !== "tango" || !Array.isArray(data.records)) throw new Error("単語帳の記録ではないようです。");
+    const cur = await allRecords();
+    const incoming = data.records.map(cleanRecord).filter(Boolean);
+    const newer = incoming.filter(r => { const c = cur[r.list + "." + r.item]; return !c || r.last > c.last; });
+    if (S.db) {
+      for (let i = 0; i < newer.length; i++) {
+        const r = newer[i];
+        await S.db.doc("progress/" + r.list + "." + r.item).set(r);
+        onStep && onStep(i + 1, newer.length);
+      }
+    } else {
+      const byList = {};
+      newer.forEach(r => (byList[r.list] = byList[r.list] || []).push(r));
+      for (const list in byList) {
+        let obj = {};
+        try { obj = JSON.parse(localStorage.getItem(LS_PROG + list)) || {}; } catch {}
+        byList[list].forEach(r => { obj[r.item] = r; });
+        localStorage.setItem(LS_PROG + list, JSON.stringify(obj));
+      }
+    }
+    await loadProgress();
+    return { updated: newer.length, kept: incoming.length - newer.length };
+  }
+  async function copyText(text, ta) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+    try { ta.focus(); ta.select(); ta.setSelectionRange(0, text.length); return document.execCommand("copy"); } catch { return false; }
+  }
+
+  // ---------- 出題 ----------
+  function grade(item, r) {
+    const now = Date.now();
+    const p = S.prog[item.id] || { list: progKey(), item: item.id, box: 0, o: 0, t: 0, x: 0, hist: [] };
+    const rec = { ...p, list: progKey(), hist: (p.hist || []).slice(-29) };
+    if (r === "o") rec.box = Math.min((rec.box || 0) + 1, INTERVALS.length - 1);
+    else if (r === "t") rec.box = Math.max(1, rec.box || 0);
+    else rec.box = 0;
+    rec[r] = (rec[r] || 0) + 1;
+    rec.last = now; rec.lastR = r;
+    rec.due = now + INTERVALS[rec.box] * HOUR;
+    rec.hist.push([now, r]);
+    saveRecord(rec);
+  }
+  // 苦手 = 最後に勉強した日の、その日最初の答えが △ か ×
+  // （× のあと同じ回で ◯ まで粘っても、苦手として残す）
+  function isWeak(p) {
+    if (!p) return false;
+    const h = p.hist || [];
+    if (!h.length) return p.lastR === "x" || p.lastR === "t";
+    const day = startOfDay(h[h.length - 1][0]);
+    const first = h.find(e => startOfDay(e[0]) === day);
+    return first[1] === "x" || first[1] === "t";
+  }
+  function counts() {
+    const now = Date.now();
+    let unseen = 0, due = 0, master = 0, weak = 0;
+    for (const it of S.items) {
+      const p = S.prog[it.id];
+      if (!p) { unseen++; continue; }
+      if (p.due <= now) due++;
+      if (p.box >= MASTER_BOX) master++;
+      if (isWeak(p)) weak++;
+    }
+    return { unseen, due, master, weak, total: S.items.length };
+  }
+  const limitN = () => S.limit === "all" ? Infinity : parseInt(S.limit, 10);
+  function buildQueue(mode) {
+    const now = Date.now();
+    if (mode === "today") {
+      const due = S.items.filter(it => S.prog[it.id] && S.prog[it.id].due <= now)
+        .sort((a, b) => (S.prog[a.id].box - S.prog[b.id].box) || (S.prog[a.id].due - S.prog[b.id].due));
+      const fresh = S.items.filter(it => !S.prog[it.id]);
+      const n = S.newCount === "all" ? fresh.length : parseInt(S.newCount, 10);
+      return [...due, ...fresh.slice(0, n)].slice(0, limitN());
+    }
+    if (mode === "weak") return shuffle(S.items.filter(it => isWeak(S.prog[it.id])));
+    return shuffle(S.items);
+  }
+  // 段階: 0 = 単語だけ, 1 = 例文, 2 = 答え
+  // 単語だけモードは 0（単語）→ 2（答え）と進み、例文の段階を飛ばす
+  const firstStage = () => (S.study === "word" || S.wordFirst) ? 0 : 1;
+  const headword = it => it.w.split(" ")[0];
+  function advance() { if (S.stage < 2) { S.stage = S.study === "word" ? 2 : S.stage + 1; render(); } }
+  function speakCurrent() { const it = S.queue[S.pos]; speak(S.study === "word" || S.stage === 0 ? headword(it) : it.en); }
+  async function setStudy(v) {
+    if (v === S.study) return;
+    S.study = v; lsSet("study", v);
+    await loadProgress();
+    render();
+  }
+  function start(mode) {
+    if (!S.dbTried) return; // 記録の読み込みが終わるまで待つ
+    S.queue = buildQueue(mode); S.pos = 0; S.stage = firstStage(); S.tally = { o: 0, t: 0, x: 0 }; S.answered = 0;
+    S.view = S.queue.length ? "quiz" : "home"; render();
+  }
+  function answer(r) {
+    const item = S.queue[S.pos];
+    grade(item, r);
+    S.tally[r]++; S.answered++;
+    if (r === "x") S.queue.splice(Math.min(S.pos + 1 + RETRY_GAP, S.queue.length), 0, item);
+    S.pos++; S.stage = firstStage();
+    if (S.pos >= S.queue.length) S.view = "done";
+    render();
+  }
+
+  function speak(text) {
+    try {
+      const u = new SpeechSynthesisUtterance(plain(text));
+      u.lang = "en-US"; u.rate = 0.9;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    } catch {}
+  }
+  const canSpeak = "speechSynthesis" in window;
+
+  // ---------- 画面 ----------
+  const app = document.getElementById("app");
+  function headerHTML() { return `<header class="top"><h1>例文単語帳</h1><span class="save" id="save"></span></header>`; }
+  function listChips() {
+    if (S.lists.length < 2) return "";
+    return `<div class="lists" role="group" aria-label="単語リスト">${S.lists.map(l =>
+      `<button class="chip" data-list="${esc(l.id)}" aria-pressed="${l.id === S.listId}">${esc(l.title)}</button>`).join("")}</div>`;
+  }
+
+  function renderHome() {
+    const c = counts();
+    const n0 = S.newCount === "all" ? c.unseen : Math.min(c.unseen, parseInt(S.newCount, 10));
+    const L = limitN();
+    const dueToday = Math.min(c.due, L);
+    const n = Math.min(n0, L - dueToday);
+    const rest = c.due - dueToday;
+    const list = S.lists.find(l => l.id === S.listId);
+    app.innerHTML = headerHTML() + listChips() + `
+      <div class="seg" role="group" aria-label="学習のしかた">
+        <button data-study="sentence" aria-pressed="${S.study === "sentence"}">例文で学習</button>
+        <button data-study="word" aria-pressed="${S.study === "word"}">単語だけ</button>
+      </div>
+      <p class="segnote">${S.study === "word"
+        ? "単語を見て意味を思い出すだけ。1語数秒でどんどん回せます。記録は例文モードとは別に残ります。"
+        : "例文の中で意味と使い方を確かめます。"}</p>
+      <div class="stats">
+        <div class="stat"><b>${c.total}</b><span>${esc(list ? list.title : "")} 全問</span></div>
+        <div class="stat"><b>${c.unseen}</b><span>未学習</span></div>
+        <div class="stat"><b>${c.due}</b><span>復習待ち</span></div>
+        <div class="stat"><b>${c.master}</b><span>定着</span></div>
+      </div>
+      <div class="modes">
+        <button class="mode" data-mode="today" ${dueToday + n ? "" : "disabled"}>
+          <div><div class="t">今日の学習</div><div class="d">復習 ${dueToday}問 ＋ 新しい単語 ${n}問${rest > 0 ? `（残りの復習 ${rest}問は次の回に）` : ""}</div></div>
+          <div class="n">${dueToday + n}</div></button>
+        <button class="mode" data-mode="weak" ${c.weak ? "" : "disabled"}>
+          <div><div class="t">苦手だけ</div><div class="d">最後に勉強した日に、最初の答えが △ か × だった単語</div></div>
+          <div class="n">${c.weak}</div></button>
+        <button class="mode" data-mode="all">
+          <div><div class="t">全部ランダム</div><div class="d">リストの全問をシャッフルして出題</div></div>
+          <div class="n">${c.total}</div></button>
+      </div>
+      <div class="opt">
+        <label for="limit">1回の上限</label>
+        <select id="limit">${["10", "20", "30", "50", "all"].map(v => `<option value="${v}" ${v === S.limit ? "selected" : ""}>${v === "all" ? "なし" : v + "問"}</option>`).join("")}</select>
+        <span>・ 復習を先に出し、余った分を新しい単語で埋めます</span>
+      </div>
+      <div class="opt">
+        <label for="newCount">1回に出す新しい単語</label>
+        <select id="newCount">${["5", "10", "20", "30", "all"].map(v => `<option value="${v}" ${v === S.newCount ? "selected" : ""}>${v === "all" ? "全部" : v + "問"}</option>`).join("")}</select>
+        <span>・ ◯ が続くと出る間隔が 6時間→1日→3日→7日→16日→35日 と延び、× で最初に戻ります</span>
+      </div>
+      ${S.study === "sentence" ? `<div class="opt">
+        <input type="checkbox" id="wordFirst" ${S.wordFirst ? "checked" : ""}>
+        <label for="wordFirst">例文の前に、単語だけを見せる</label>
+      </div>` : ""}
+      <div class="row"><button class="linkbtn" id="toTable">単語ごとの成績を見る</button><button class="linkbtn" id="toSync">記録の書き出し・取り込み</button></div>`;
+    saveLabel();
+  }
+
+  function renderSync() {
+    const here = IN_CLAUDE ? "この単語帳（claude.ai）" : "このオフライン版";
+    const there = IN_CLAUDE ? "オフライン版" : "claude.ai の単語帳";
+    app.innerHTML = headerHTML() + `
+      <div class="row"><button class="linkbtn" id="home">← ホームに戻る</button></div>
+      <section class="done">
+        <h2>記録を書き出す</h2>
+        <p class="syncnote">${here}の記録を、全リスト・両モードまとめて写します。${there}の「記録を取り込む」に貼り付けてください。</p>
+        <button class="primary" id="doExport">記録をコピー</button>
+        <p class="syncmsg" id="exportMsg" role="status"></p>
+        <textarea id="exportBox" readonly hidden aria-label="書き出した記録"></textarea>
+      </section>
+      <section class="done">
+        <h2>記録を取り込む</h2>
+        <p class="syncnote">${there}で「記録をコピー」した文字を貼り付けます。単語ごとに、最後に答えた日時が新しいほうの記録を残します。</p>
+        <textarea id="importBox" placeholder="ここに貼り付け" aria-label="取り込む記録"></textarea>
+        <button class="primary" id="doImport">取り込む</button>
+        <p class="syncmsg" id="importMsg" role="status"></p>
+      </section>`;
+    saveLabel();
+  }
+  async function onExport() {
+    const msg = document.getElementById("exportMsg"), ta = document.getElementById("exportBox");
+    msg.textContent = "記録を集めています…";
+    try {
+      const { text, n } = await exportRecords();
+      ta.value = text; ta.hidden = false;
+      const ok = await copyText(text, ta);
+      msg.textContent = ok ? `${n}語ぶんの記録をコピーしました。` : `${n}語ぶんの記録です。下の枠の文字を全部選んでコピーしてください。`;
+    } catch (e) { console.warn(e); msg.textContent = "記録を読み出せませんでした。通信を確認してください。"; }
+  }
+  async function onImport() {
+    const msg = document.getElementById("importMsg"), ta = document.getElementById("importBox"), btn = document.getElementById("doImport");
+    if (!ta.value.trim()) { msg.textContent = "先に貼り付けてください。"; return; }
+    btn.disabled = true; msg.textContent = "取り込んでいます…";
+    try {
+      const r = await importRecords(ta.value, (i, n) => { msg.textContent = `取り込んでいます… ${i} / ${n}`; });
+      ta.value = "";
+      msg.textContent = `${r.updated}語の記録を新しくしました。` + (r.kept ? `（${r.kept}語はこちらの記録のほうが新しいので、そのままにしました）` : "");
+    } catch (e) { console.warn(e); msg.textContent = e && e.message && /[ぁ-ん]/.test(e.message) ? e.message : "取り込みの途中で失敗しました。通信を確認して、もう一度取り込んでください（同じものを何度取り込んでも大丈夫です）。"; }
+    btn.disabled = false;
+  }
+
+  const wordBox = item => `<div class="word"><div class="top"><span class="hw">${esc(item.w)}</span>${item.k ? `<span class="kana">${esc(item.k).replace(/\[(.+?)\]/g, "<b>$1</b>")}</span>` : ""}</div><span class="m">${esc(item.m)}</span>${item.u ? `<span class="u">${esc(item.u)}</span>` : ""}${item.e ? `<span class="e"><i>語源</i>${esc(item.e)}</span>` : ""}</div>`;
+  const gradesHTML = () => `
+          <div class="grades">
+            <button class="g o" data-r="o"><span class="s">◯</span><span class="l">完璧</span></button>
+            <button class="g t" data-r="t"><span class="s">△</span><span class="l">時間がかかった</span></button>
+            <button class="g x" data-r="x"><span class="s">×</span><span class="l">わからなかった</span></button>
+          </div>
+          <span class="hint">キーボード：1 = ◯ ・ 2 = △ ・ 3 = ×${canSpeak ? " ・ スペース / S = 読み上げ" : ""}</span>`;
+  function wordCard(item, histStr) {
+    return `
+      <span class="stage">単語だけ ・ ${S.stage === 0 ? "意味を言えますか" : "答え合わせ"}</span>
+      <p class="solo">${esc(headword(item))}</p>
+      ${S.stage === 0 ? `
+        <button class="reveal" id="next">答えを見る</button>
+        <span class="hint">スペースキーでも答えを見られます${canSpeak ? " ・ S = 読み上げ" : ""}</span>` : `
+        <div class="row">${canSpeak ? `<button class="speak" id="speak">▶ 読み上げ</button>` : ""}<span class="hist">${histStr}</span></div>
+        <div class="ans">
+          ${wordBox(item)}
+          <details class="ex"><summary>例文も見る</summary><p class="en">${boldify(item.en)}</p><p class="ja">${esc(item.j2)}</p></details>
+        </div>
+        ${gradesHTML()}`}`;
+  }
+
+  function renderQuiz() {
+    const item = S.queue[S.pos];
+    const p = S.prog[item.id];
+    const pct = Math.round(S.pos / S.queue.length * 100);
+    const j1 = item.j1.split("／").map(esc).join('<span class="sep">/</span>');
+    const histStr = p ? `これまで ◯${p.o || 0} △${p.t || 0} ×${p.x || 0}` : "初めての単語";
+    app.innerHTML = headerHTML() + `
+      <div class="qbar"><button class="linkbtn" id="quit">やめる</button>
+        <div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
+        <span class="count">${S.pos + 1} / ${S.queue.length}</span></div>
+      <article class="card">
+        ${S.study === "word" ? wordCard(item, histStr) : S.stage === 0 ? `
+          <span class="stage">STEP 1 ・ 単語だけで意味を言えますか</span>
+          <p class="solo">${esc(headword(item))}</p>
+          <button class="reveal" id="next">例文を見る</button>
+          <span class="hint">スペースキーでも例文を見られます${canSpeak ? " ・ S = 読み上げ" : ""}</span>` : `
+        ${S.wordFirst ? `<span class="stage">STEP ${S.stage === 1 ? 2 : 3} ・ ${S.stage === 1 ? "例文の中で意味と使い方を確かめる" : "答え合わせ"}</span>` : ""}
+        <p class="sentence">${boldify(item.en)}</p>
+        ${S.stage === 2 ? `
+          <div class="row">${canSpeak ? `<button class="speak" id="speak">▶ 読み上げ</button>` : ""}<span class="hist">${histStr}</span></div>
+          <div class="ans">
+            <div><h3>語順どおりの訳</h3><p class="j1">${j1}</p></div>
+            <div><h3>自然な訳</h3><p class="j2">${esc(item.j2)}</p></div>
+            ${wordBox(item)}
+          </div>
+          ${gradesHTML()}` : `
+          <button class="reveal" id="next">答えを見る</button>
+          <span class="hint">スペースキーでも答えを見られます${canSpeak ? " ・ S = 読み上げ" : ""}</span>`}`}
+      </article>`;
+    saveLabel();
+  }
+
+  function renderDone() {
+    const t = S.tally;
+    app.innerHTML = headerHTML() + `
+      <section class="done">
+        <h2>おつかれさまでした</h2>
+        <div class="tally"><span class="o">◯ ${t.o}</span><span class="t">△ ${t.t}</span><span class="x">× ${t.x}</span></div>
+        <p style="margin:0;color:var(--muted);font-size:13px">× の単語は今日の学習にまた出てきます。△ は同じ間隔で、◯ は間隔を延ばして出題します。</p>
+        <button class="primary" id="home">ホームに戻る</button>
+      </section>`;
+    saveLabel();
+  }
+
+  function renderTable() {
+    const fmt = t => { const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate(); };
+    const fmtH = t => t <= Date.now() ? "今" : fmt(t) + " " + new Date(t).getHours() + "時";
+    const rows = S.items.map(it => {
+      const p = S.prog[it.id];
+      const dots = p ? Array.from({ length: INTERVALS.length - 1 }, (_, i) => i < p.box ? "●" : '<span class="off">●</span>').join("") : "";
+      return `<tr><td class="w">${esc(it.w.split(" ")[0])}</td><td>${esc(it.m)}</td>
+        <td class="num res-o">${p ? p.o || 0 : ""}</td><td class="num res-t">${p ? p.t || 0 : ""}</td><td class="num res-x">${p ? p.x || 0 : ""}</td>
+        <td class="num">${p ? `<span class="res-${p.lastR}">${MARK[p.lastR]}</span> ${fmt(p.last)}` : "未"}</td>
+        <td class="boxdots">${dots}</td><td class="num">${p ? fmtH(p.due) : ""}</td></tr>`;
+    }).join("");
+    app.innerHTML = headerHTML() + `
+      <div class="row"><button class="linkbtn" id="home">← ホームに戻る</button><span class="hint">${S.study === "word" ? "単語だけ" : "例文で学習"} の記録</span></div>
+      <div class="tablebox"><table>
+        <thead><tr><th>単語</th><th>意味</th><th>◯</th><th>△</th><th>×</th><th>最後</th><th>定着度</th><th>次回</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>`;
+    saveLabel();
+  }
+
+  function render() {
+    if (S.view === "quiz") renderQuiz();
+    else if (S.view === "done") renderDone();
+    else if (S.view === "table") renderTable();
+    else if (S.view === "sync") renderSync();
+    else renderHome();
+    // スペースが読み上げと ◯ ボタンの両方に効かないよう、ボタンにフォーカスを残さない
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  }
+
+  app.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.mode) return start(b.dataset.mode);
+    if (b.dataset.r) return answer(b.dataset.r);
+    if (b.dataset.list) return selectList(b.dataset.list);
+    if (b.dataset.study) return setStudy(b.dataset.study);
+    if (b.id === "next") return advance();
+    if (b.id === "speak") return speakCurrent();
+    if (b.id === "quit" || b.id === "home") { S.view = "home"; return render(); }
+    if (b.id === "toTable") { S.view = "table"; return render(); }
+    if (b.id === "toSync") { S.view = "sync"; return render(); }
+    if (b.id === "doExport") return onExport();
+    if (b.id === "doImport") return onImport();
+  });
+  app.addEventListener("change", e => {
+    if (e.target.id === "newCount") { S.newCount = e.target.value; lsSet("newCount", S.newCount); render(); }
+    if (e.target.id === "wordFirst") { S.wordFirst = e.target.checked; lsSet("wordFirst", S.wordFirst ? "1" : "0"); }
+    if (e.target.id === "limit") { S.limit = e.target.value; lsSet("limit", S.limit); render(); }
+  });
+  document.addEventListener("keydown", e => {
+    if (S.view !== "quiz" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "s" || e.key === "S") { e.preventDefault(); speakCurrent(); }
+    else if (S.stage < 2 && (e.key === " " || e.key === "Enter")) { e.preventDefault(); advance(); }
+    else if (S.stage === 2 && e.key === " ") { e.preventDefault(); speakCurrent(); }
+    else if (S.stage === 2 && ["1", "2", "3"].includes(e.key)) { answer({ 1: "o", 2: "t", 3: "x" }[e.key]); }
+  });
+
+  async function selectList(id) {
+    S.listId = id; lsSet("list", id);
+    const l = S.lists.find(x => x.id === id);
+    const r = await fetch(l.file); S.items = await r.json();
+    await loadProgress();
+    S.view = "home"; render();
+  }
+
+  async function boot() {
+    try {
+      const r = await fetch("lists/index.json"); S.lists = await r.json();
+    } catch (e) {
+      app.innerHTML = headerHTML() + `<div class="empty">単語リストを読み込めませんでした。ページを再読み込みしてください。</div>`; return;
+    }
+    const saved = lsGet("list", null);
+    const first = S.lists.find(l => l.id === saved) ? saved : S.lists[0].id;
+    await selectList(first);
+    // クラウド記録は遅れて届くので、届いたら読み直す
+    try { S.db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch { S.db = null; }
+    S.dbTried = true;
+    if (S.db) { await loadProgress(); if (S.view === "home" || S.view === "table") render(); }
+    saveLabel();
+  }
+  boot();
+})();
+</script>
+
+<script>
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(e => console.warn(e));
+</script>
+</body></html>
