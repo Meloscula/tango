@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="単語帳"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#E8ECF0"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"></head><body>
+<!doctype html><html lang="ja"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><meta name="robots" content="noindex,nofollow"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="単語帳"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#E8ECF0"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"></head><body>
 <title>例文単語帳</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
@@ -149,6 +149,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
 .syncmsg:empty { display: none; }
 .done textarea { font: 12px ui-monospace, Menlo, monospace; color: var(--ink); background: var(--chip); border: 1px solid var(--line); border-radius: 8px; padding: 8px; height: 90px; resize: vertical; width: 100%; box-sizing: border-box; }
 .primary:disabled { opacity: .5; cursor: default; }
+.done input[type="password"] { font: 16px ui-monospace, Menlo, monospace; color: var(--ink); background: var(--chip); border: 1px solid var(--line); border-radius: 8px; padding: 10px; width: 100%; box-sizing: border-box; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 
@@ -209,14 +210,95 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
         .then(() => setSave("記録しました", false))
         .catch(e => { console.warn(e); setSave("記録に失敗しました。通信を確認してください", true); });
     } else {
-      lsSet("prog:" + progKey(), JSON.stringify(S.prog));
+      // 同期で他の端末の記録が入っていることがあるので、保存してある分に1語だけ書き足す
+      const obj = lsProg(rec.list); obj[rec.item] = rec;
+      lsSet("prog:" + rec.list, JSON.stringify(obj));
+      markDirty(rec.list);
     }
+  }
+  function lsProg(k) { try { return JSON.parse(lsGet("prog:" + k, "{}")) || {}; } catch { return {}; } }
+
+  // ---------- GitHub の非公開の置き場所と記録を合わせる（オフライン版だけ） ----------
+  // 記録は records/<リスト>.json に置く。単語ごとに、最後に答えた日時が新しいほうを残す。
+  const GH_REPO_API = "https://api.github.com/repos/Meloscula/tango-records";
+  const SY = { busy: null, state: "", at: 0 };
+  const ghToken = () => lsGet("ghToken", "");
+  function dirtySet() { try { return new Set(JSON.parse(lsGet("dirty", "[]"))); } catch { return new Set(); } }
+  function markDirty(k) { const d = dirtySet(); d.add(k); lsSet("dirty", JSON.stringify([...d])); }
+  function clearDirty(k) { const d = dirtySet(); d.delete(k); lsSet("dirty", JSON.stringify([...d])); }
+  const b64enc = s => { const b = new TextEncoder().encode(s); let o = ""; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(o); };
+  const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
+  function gh(path, opt = {}, token = ghToken()) {
+    return fetch(GH_REPO_API + path, { ...opt, cache: "no-store", headers: {
+      Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(opt.headers || {}) } });
+  }
+  function ghErr(r) { const e = new Error("GitHub " + r.status); e.auth = r.status === 401 || r.status === 403 || r.status === 404; return e; }
+  async function syncKey(k) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const r = await gh("/contents/records/" + encodeURIComponent(k) + ".json");
+      let remote = {}, sha;
+      if (r.status === 200) { const j = await r.json(); sha = j.sha; remote = (JSON.parse(b64dec(j.content)) || {}).records || {}; }
+      else if (r.status !== 404) throw ghErr(r);
+      // ここから保存までは待ち時間を挟まない（同期中に答えた分を消さないため）
+      const local = lsProg(k), merged = {};
+      let push = false, pulled = false;
+      for (const id of new Set([...Object.keys(local), ...Object.keys(remote)])) {
+        const a = local[id] ? cleanRecord({ ...local[id], list: k, item: id }) : null;
+        const b = remote[id] ? cleanRecord({ ...remote[id], list: k, item: id }) : null;
+        const w = !b || (a && a.last > b.last) ? a : b;
+        if (!w) continue;
+        merged[id] = w;
+        if (w !== b) push = true;
+        if (w !== a) pulled = true;
+      }
+      if (pulled) lsSet("prog:" + k, JSON.stringify(merged));
+      clearDirty(k);
+      if (!push) return pulled;
+      const body = { message: "記録 " + k, content: b64enc(JSON.stringify({ app: "tango", v: 1, list: k, records: merged })) };
+      if (sha) body.sha = sha;
+      let p;
+      try { p = await gh("/contents/records/" + encodeURIComponent(k) + ".json", { method: "PUT", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }); }
+      catch (e) { markDirty(k); throw e; }
+      if (p.ok) return pulled;
+      markDirty(k);
+      if (p.status === 409 || p.status === 422) continue; // 別の端末が先に書いた → 読み直して合わせ直す
+      throw ghErr(p);
+    }
+    throw new Error("GitHub conflict");
+  }
+  function syncAll(full) {
+    if (IN_CLAUDE || S.db || !ghToken()) return Promise.resolve();
+    if (SY.busy) return SY.busy;
+    SY.busy = (async () => {
+      SY.state = "busy"; saveLabel();
+      try {
+        const keys = dirtySet();
+        if (full) {
+          const r = await gh("/contents/records");
+          if (r.status === 200) (await r.json()).forEach(f => { if (/\.json$/.test(f.name)) keys.add(f.name.slice(0, -5)); });
+          else if (r.status !== 404) throw ghErr(r);
+          for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(LS_PROG)) keys.add(k.slice(LS_PROG.length)); }
+        }
+        let changed = false;
+        for (const k of keys) if (await syncKey(k)) changed = true;
+        SY.state = "ok"; SY.at = Date.now();
+        if (changed) { S.prog = lsProg(progKey()); if (S.view === "home" || S.view === "table") render(); }
+      } catch (e) { console.warn(e); SY.state = e && e.auth ? "auth" : "fail"; }
+      finally { SY.busy = null; saveLabel(); }
+    })();
+    return SY.busy;
   }
   function setSave(msg, warn) { const el = document.getElementById("save"); if (el) { el.textContent = msg; el.classList.toggle("warn", !!warn); } }
   function saveLabel() {
     if (S.db) setSave("記録はクラウドに保存されます", false);
-    else if (S.dbTried) setSave(IN_CLAUDE ? "記録はこの端末にだけ保存されます" : "記録はこの端末に保存されます", IN_CLAUDE);
-    else setSave("記録を読み込み中…", false);
+    else if (!S.dbTried) setSave("記録を読み込み中…", false);
+    else if (IN_CLAUDE) setSave("記録はこの端末にだけ保存されます", true);
+    else if (!ghToken()) setSave("記録はこの端末に保存されます", false);
+    else if (SY.state === "busy") setSave("GitHub と同期中…", false);
+    else if (SY.state === "auth") setSave("GitHub に送れません。合鍵を確かめてください", true);
+    else if (dirtySet().size) setSave(SY.state === "fail" ? "未送信の記録あり（電波が戻ったら送ります）" : "記録しました（あとで GitHub に送ります）", false);
+    else if (SY.state === "ok") setSave("GitHub と同期済み", false);
+    else setSave("記録はこの端末に保存されます", false);
   }
 
   // ---------- 記録の書き出し・取り込み（オフライン版と claude.ai 版の間で記録を移す） ----------
@@ -281,7 +363,9 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
         try { obj = JSON.parse(localStorage.getItem(LS_PROG + list)) || {}; } catch {}
         byList[list].forEach(r => { obj[r.item] = r; });
         localStorage.setItem(LS_PROG + list, JSON.stringify(obj));
+        markDirty(list);
       }
+      syncAll(false);
     }
     await loadProgress();
     return { updated: newer.length, kept: incoming.length - newer.length };
@@ -363,7 +447,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     S.tally[r]++; S.answered++;
     if (r === "x") S.queue.splice(Math.min(S.pos + 1 + RETRY_GAP, S.queue.length), 0, item);
     S.pos++; S.stage = firstStage();
-    if (S.pos >= S.queue.length) S.view = "done";
+    if (S.pos >= S.queue.length) { S.view = "done"; syncAll(false); }
     render();
   }
 
@@ -432,7 +516,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
         <input type="checkbox" id="wordFirst" ${S.wordFirst ? "checked" : ""}>
         <label for="wordFirst">例文の前に、単語だけを見せる</label>
       </div>` : ""}
-      <div class="row"><button class="linkbtn" id="toTable">単語ごとの成績を見る</button><button class="linkbtn" id="toSync">記録の書き出し・取り込み</button></div>`;
+      <div class="row"><button class="linkbtn" id="toTable">単語ごとの成績を見る</button><button class="linkbtn" id="toSync">${IN_CLAUDE ? "記録の書き出し・取り込み" : "記録の同期・書き出し"}</button></div>`;
     saveLabel();
   }
 
@@ -441,6 +525,16 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     const there = IN_CLAUDE ? "オフライン版" : "claude.ai の単語帳";
     app.innerHTML = headerHTML() + `
       <div class="row"><button class="linkbtn" id="home">← ホームに戻る</button></div>
+      ${IN_CLAUDE ? "" : `<section class="done">
+        <h2>GitHub と同期</h2>
+        <p class="syncnote">合鍵を入れておくと、電波があるときに記録を GitHub の非公開の置き場所へ自動で送り、ほかの端末の記録と合わせます。</p>
+        ${ghToken() ? `
+          <p class="syncmsg">合鍵は設定済みです。</p>
+          <div class="row"><button class="primary" id="ghNow">今すぐ同期</button><button class="linkbtn" id="ghClear">合鍵を消す</button></div>` : `
+          <input id="ghTok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_ で始まる合鍵" aria-label="GitHub の合鍵">
+          <button class="primary" id="ghSave">合鍵を保存</button>`}
+        <p class="syncmsg" id="ghMsg" role="status"></p>
+      </section>`}
       <section class="done">
         <h2>記録を書き出す</h2>
         <p class="syncnote">${here}の記録を、全リスト・両モードまとめて写します。${there}の「記録を取り込む」に貼り付けてください。</p>
@@ -466,6 +560,28 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
       const ok = await copyText(text, ta);
       msg.textContent = ok ? `${n}語ぶんの記録をコピーしました。` : `${n}語ぶんの記録です。下の枠の文字を全部選んでコピーしてください。`;
     } catch (e) { console.warn(e); msg.textContent = "記録を読み出せませんでした。通信を確認してください。"; }
+  }
+  async function onGhSave() {
+    const msg = document.getElementById("ghMsg"), tok = document.getElementById("ghTok").value.trim();
+    if (!tok) { msg.textContent = "合鍵を貼り付けてください。"; return; }
+    msg.textContent = "合鍵を確かめています…";
+    try {
+      const r = await gh("", {}, tok);
+      if (!r.ok) { msg.textContent = "この合鍵では記録の置き場所に入れませんでした。作るときに tango-records を選び、Contents を Read and write にしたか確かめてください。"; return; }
+    } catch { msg.textContent = "GitHub につながりませんでした。電波のある所でもう一度試してください。"; return; }
+    lsSet("ghToken", tok); SY.state = "";
+    render();
+    const m = document.getElementById("ghMsg");
+    if (m) m.textContent = "合鍵を保存しました。同期しています…";
+    await syncAll(true);
+    const m2 = document.getElementById("ghMsg");
+    if (m2) m2.textContent = SY.state === "ok" ? "同期しました。これからは自動で送ります。" : "同期に失敗しました。あとで「今すぐ同期」を押してください。";
+  }
+  async function onGhNow() {
+    const msg = document.getElementById("ghMsg");
+    msg.textContent = "同期しています…";
+    await syncAll(true);
+    msg.textContent = SY.state === "ok" ? "同期しました。" : SY.state === "auth" ? "合鍵が使えなくなっています（期限切れなど）。合鍵を消して、作り直したものを入れてください。" : "同期できませんでした。電波を確かめてください。";
   }
   async function onImport() {
     const msg = document.getElementById("importMsg"), ta = document.getElementById("importBox"), btn = document.getElementById("doImport");
@@ -583,11 +699,14 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     if (b.dataset.study) return setStudy(b.dataset.study);
     if (b.id === "next") return advance();
     if (b.id === "speak") return speakCurrent();
-    if (b.id === "quit" || b.id === "home") { S.view = "home"; return render(); }
+    if (b.id === "quit" || b.id === "home") { if (b.id === "quit") syncAll(false); S.view = "home"; return render(); }
     if (b.id === "toTable") { S.view = "table"; return render(); }
     if (b.id === "toSync") { S.view = "sync"; return render(); }
     if (b.id === "doExport") return onExport();
     if (b.id === "doImport") return onImport();
+    if (b.id === "ghSave") return onGhSave();
+    if (b.id === "ghNow") return onGhNow();
+    if (b.id === "ghClear") { lsSet("ghToken", ""); SY.state = ""; return render(); }
   });
   app.addEventListener("change", e => {
     if (e.target.id === "newCount") { S.newCount = e.target.value; lsSet("newCount", S.newCount); render(); }
@@ -624,6 +743,16 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     S.dbTried = true;
     if (S.db) { await loadProgress(); if (S.view === "home" || S.view === "table") render(); }
     saveLabel();
+    if (!IN_CLAUDE && !S.db) {
+      // オフライン版: 開いたとき・電波が戻ったとき・画面に戻ったときに合わせ、勉強中も3分ごとに送る
+      syncAll(true);
+      addEventListener("online", () => syncAll(true));
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") syncAll(false);
+        else if (Date.now() - SY.at > 120000) syncAll(true);
+      });
+      setInterval(() => { if (dirtySet().size && navigator.onLine !== false) syncAll(false); }, 180000);
+    }
   }
   boot();
 })();
