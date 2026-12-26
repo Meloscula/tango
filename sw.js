@@ -1,5 +1,5 @@
 // オフライン用: 一度開いたら、単語帳をまるごとこの端末に保存しておく
-const CACHE = "tango-a8f2fe57c105";
+const CACHE = "tango-f0a57cb595ac";
 const RUNTIME = "tango-runtime"; // 文字のフォントなど、外から読むもの
 const CORE = ["./", "icon-180.png", "icon-512.png", "index.html", "lists/adjs1.json", "lists/index.json", "lists/nouns1.json", "lists/nouns2.json", "lists/verbs1.json", "lists/verbs2.json", "manifest.webmanifest"];
 self.addEventListener("install", e => {
