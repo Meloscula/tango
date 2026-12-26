@@ -1,5 +1,6 @@
 <!doctype html><html lang="ja"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><meta name="robots" content="noindex,nofollow"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="単語帳"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#E8ECF0"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"></head><body>
 <title>例文単語帳</title>
+<meta name="claude:search" content="英単語の単語帳。リストごとの「今日の学習」を一覧で見て、例文または単語だけで意味を思い出し、◯△×で答える。間隔をあけて復習する暗記カード（フラッシュカード、SRS）。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
 <style>
@@ -67,6 +68,14 @@ details.ex .ja { color: var(--muted); margin: 0; }
 .stat b { font-size: 22px; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .stat span { font-size: 12px; color: var(--muted); }
 
+.sec { font-size: 15px; margin: 0 0 -8px; }
+.today { display: flex; flex-direction: column; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.today .mode { border: none; border-radius: 0; padding: 10px 16px; }
+.today .mode:hover:not(:disabled) { background: var(--chip); }
+.today .mode:focus-visible { outline-offset: -3px; }
+.today .mode:disabled { opacity: 1; }
+.today .mode:disabled .t, .today .mode:disabled .n { color: var(--muted); font-weight: 400; }
+.today .mode:disabled .n { font-family: var(--ja); font-size: 14px; }
 .modes { display: flex; flex-direction: column; gap: 10px; }
 .mode { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
@@ -171,6 +180,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
 
   const S = {
     lists: [], listId: null, items: [], prog: {}, db: null, dbTried: false,
+    sets: {}, progs: {}, // 全リストの単語（リストID→単語）と、全リスト・両モードの記録（記録のキー→記録）
     view: "home", queue: [], pos: 0, stage: 0, tally: { o: 0, t: 0, x: 0 }, answered: 0,
     newCount: lsGet("newCount", "10"),
     wordFirst: lsGet("wordFirst", "1") === "1",
@@ -186,23 +196,30 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
   const startOfDay = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   // 単語だけモードの記録は例文モードと別に持つ（リストIDに -w を付ける）
-  const progKey = () => S.listId + (S.study === "word" ? "-w" : "");
+  const keyOf = (id, study = S.study) => id + (study === "word" ? "-w" : "");
+  const progKey = () => keyOf(S.listId);
   const docId = id => progKey() + "." + id;
 
   // ---------- 記録の保存先（db が使えなければこの端末のブラウザ） ----------
+  // ホームで全リストの「今日の学習」を並べるので、全リスト・両モードの記録をまとめて読む
   async function loadProgress() {
-    const map = {};
-    if (S.db) {
+    const progs = {};
+    const keys = S.lists.flatMap(l => [keyOf(l.id, "sentence"), keyOf(l.id, "word")]);
+    if (S.db) await Promise.all(keys.map(async k => {
       try {
-        const snap = await S.db.collection("progress").where("list", "==", progKey()).get();
+        const snap = await S.db.collection("progress").where("list", "==", k).get();
+        const map = {};
         // 同じ単語の記録が2つあるときは、最後に答えたほうを使う
         snap.docs.forEach(d => { const v = d.data(); if (v && (!map[v.item] || (v.last || 0) > (map[v.item].last || 0))) map[v.item] = v; });
-        S.prog = map; return;
+        progs[k] = map;
       } catch (e) { console.warn(e); }
-    }
-    try { Object.assign(map, JSON.parse(lsGet("prog:" + progKey(), "{}"))); } catch {}
-    S.prog = map;
+    }));
+    keys.forEach(k => { if (!progs[k]) progs[k] = lsProg(k); });
+    S.progs = progs;
+    useProg();
   }
+  // 今のリスト・モードの記録を S.prog にする
+  function useProg() { S.prog = S.progs[progKey()] || (S.progs[progKey()] = {}); }
   let writeChain = Promise.resolve();
   function saveRecord(rec) {
     S.prog[rec.item] = rec;
@@ -285,7 +302,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
         let changed = false;
         for (const k of keys) if (await syncKey(k)) changed = true;
         SY.state = "ok"; SY.at = Date.now();
-        if (changed) { S.prog = lsProg(progKey()); if (S.view === "home" || S.view === "table") render(); }
+        if (changed) { await loadProgress(); if (["home", "table", "done"].includes(S.view)) render(); }
       } catch (e) { console.warn(e); SY.state = e && e.auth ? "auth" : "fail"; }
       finally { SY.busy = null; saveLabel(); }
     })();
@@ -402,19 +419,27 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     const first = h.find(e => startOfDay(e[0]) === day);
     return first[1] === "x" || first[1] === "t";
   }
-  function counts() {
-    const now = Date.now();
-    let unseen = 0, due = 0, master = 0, weak = 0;
-    for (const it of S.items) {
-      const p = S.prog[it.id];
+  function counts(items = S.items, prog = S.prog) {
+    const now = Date.now(), today = startOfDay(now);
+    let unseen = 0, due = 0, master = 0, weak = 0, did = 0;
+    for (const it of items) {
+      const p = prog[it.id];
       if (!p) { unseen++; continue; }
       if (p.due <= now) due++;
       if (p.box >= MASTER_BOX) master++;
       if (isWeak(p)) weak++;
+      if (p.last >= today) did++;
     }
-    return { unseen, due, master, weak, total: S.items.length };
+    return { unseen, due, master, weak, did, total: items.length };
   }
   const limitN = () => S.limit === "all" ? Infinity : parseInt(S.limit, 10);
+  // そのリストの「今日の学習」に出る数（buildQueue("today") と同じ数え方）
+  function todayOf(id) {
+    const c = counts(S.sets[id], S.progs[keyOf(id)] || {});
+    const n0 = S.newCount === "all" ? c.unseen : Math.min(c.unseen, parseInt(S.newCount, 10));
+    const due = Math.min(c.due, limitN());
+    return { due, fresh: Math.min(n0, limitN() - due), rest: c.due - due, did: c.did };
+  }
   function buildQueue(mode) {
     const now = Date.now();
     if (mode === "today") {
@@ -433,11 +458,15 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
   const headword = it => it.w.split(" ")[0];
   function advance() { if (S.stage < 2) { S.stage = S.study === "word" ? 2 : S.stage + 1; render(); } }
   function speakCurrent() { const it = S.queue[S.pos]; speak(S.study === "word" || S.stage === 0 ? headword(it) : it.en); }
-  async function setStudy(v) {
+  function setStudy(v) {
     if (v === S.study) return;
     S.study = v; lsSet("study", v);
-    await loadProgress();
+    useProg();
     render();
+  }
+  async function startToday(id) {
+    await selectList(id);
+    start("today");
   }
   function start(mode) {
     if (!S.dbTried) return; // 記録の読み込みが終わるまで待つ
@@ -472,15 +501,27 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
       `<button class="chip" data-list="${esc(l.id)}" aria-pressed="${l.id === S.listId}">${esc(l.title)}</button>`).join("")}</div>`;
   }
 
+  // 全リストの「今日の学習」を並べる。押すとそのリストがすぐ始まる
+  function todayRows() {
+    return `<div class="today" role="group" aria-label="今日の学習">${S.lists.map(l => {
+      let d = "読み込み中…", n = "…", on = false;
+      if (S.dbTried && !S.sets[l.id]) { d = "単語リストを読み込めませんでした"; n = "–"; }
+      else if (S.dbTried) {
+        const t = todayOf(l.id);
+        on = t.due + t.fresh > 0;
+        n = on ? t.due + t.fresh : "なし";
+        d = [on ? `復習 ${t.due}問 ＋ 新しい単語 ${t.fresh}問` : "", t.rest ? `残りの復習 ${t.rest}問は次の回に` : "", t.did ? `今日 ${t.did}語 学習済み` : ""].filter(Boolean).join(" ・ ") || "今日出す単語はありません";
+      }
+      return `<button class="mode" data-today="${esc(l.id)}" ${on ? "" : "disabled"}>
+          <div><div class="t">${esc(l.title)}</div><div class="d">${d}</div></div>
+          <div class="n">${n}</div></button>`;
+    }).join("")}</div>`;
+  }
+
   function renderHome() {
     const c = counts();
-    const n0 = S.newCount === "all" ? c.unseen : Math.min(c.unseen, parseInt(S.newCount, 10));
-    const L = limitN();
-    const dueToday = Math.min(c.due, L);
-    const n = Math.min(n0, L - dueToday);
-    const rest = c.due - dueToday;
     const list = S.lists.find(l => l.id === S.listId);
-    app.innerHTML = headerHTML() + listChips() + `
+    app.innerHTML = headerHTML() + `
       <div class="seg" role="group" aria-label="学習のしかた">
         <button data-study="sentence" aria-pressed="${S.study === "sentence"}">例文で学習</button>
         <button data-study="word" aria-pressed="${S.study === "word"}">単語だけ</button>
@@ -488,6 +529,10 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
       <p class="segnote">${S.study === "word"
         ? "単語を見て意味を思い出すだけ。1語数秒でどんどん回せます。記録は例文モードとは別に残ります。"
         : "例文の中で意味と使い方を確かめます。"}</p>
+      <h2 class="sec">今日の学習</h2>
+      ${todayRows()}
+      <h2 class="sec">リストを選んで学習</h2>
+      ${listChips()}
       <div class="stats">
         <div class="stat"><b>${c.total}</b><span>${esc(list ? list.title : "")} 全問</span></div>
         <div class="stat"><b>${c.unseen}</b><span>未学習</span></div>
@@ -495,9 +540,6 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
         <div class="stat"><b>${c.master}</b><span>定着</span></div>
       </div>
       <div class="modes">
-        <button class="mode" data-mode="today" ${dueToday + n ? "" : "disabled"}>
-          <div><div class="t">今日の学習</div><div class="d">復習 ${dueToday}問 ＋ 新しい単語 ${n}問${rest > 0 ? `（残りの復習 ${rest}問は次の回に）` : ""}</div></div>
-          <div class="n">${dueToday + n}</div></button>
         <button class="mode" data-mode="weak" ${c.weak ? "" : "disabled"}>
           <div><div class="t">苦手だけ</div><div class="d">最後に勉強した日に、最初の答えが △ か × だった単語</div></div>
           <div class="n">${c.weak}</div></button>
@@ -665,7 +707,9 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
         <div class="tally"><span class="o">◯ ${t.o}</span><span class="t">△ ${t.t}</span><span class="x">× ${t.x}</span></div>
         <p style="margin:0;color:var(--muted);font-size:13px">× の単語は今日の学習にまた出てきます。△ は同じ間隔で、◯ は間隔を延ばして出題します。</p>
         <button class="primary" id="home">ホームに戻る</button>
-      </section>`;
+      </section>
+      <h2 class="sec">続けて今日の学習</h2>
+      ${todayRows()}`;
     saveLabel();
   }
 
@@ -700,6 +744,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
 
   app.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.today) return startToday(b.dataset.today);
     if (b.dataset.mode) return start(b.dataset.mode);
     if (b.dataset.r) return answer(b.dataset.r);
     if (b.dataset.list) return selectList(b.dataset.list);
@@ -728,11 +773,15 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     else if (S.stage === 2 && ["1", "2", "3"].includes(e.key)) { answer({ 1: "o", 2: "t", 3: "x" }[e.key]); }
   });
 
+  async function loadItems(id) {
+    if (!S.sets[id]) S.sets[id] = await (await fetch(S.lists.find(l => l.id === id).file)).json();
+    return S.sets[id];
+  }
   async function selectList(id) {
+    const items = await loadItems(id);
     S.listId = id; lsSet("list", id);
-    const l = S.lists.find(x => x.id === id);
-    const r = await fetch(l.file); S.items = await r.json();
-    await loadProgress();
+    S.items = items;
+    useProg();
     S.view = "home"; render();
   }
 
@@ -744,12 +793,17 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     }
     const saved = lsGet("list", null);
     const first = S.lists.find(l => l.id === saved) ? saved : S.lists[0].id;
+    await Promise.all(S.lists.map(l => loadItems(l.id).catch(e => console.warn(e))));
+    await loadProgress();
     await selectList(first);
-    // クラウド記録は遅れて届くので、届いたら読み直す
+    // クラウド記録は遅れて届くので、届いたら読み直す（読み終わるまで学習は始められない）
     try { S.db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch { S.db = null; }
+    if (S.db) await loadProgress();
     S.dbTried = true;
-    if (S.db) { await loadProgress(); if (S.view === "home" || S.view === "table") render(); }
+    if (S.view === "home" || S.view === "table") render();
     saveLabel();
+    // 開いたまま時間がたつと復習待ちが増えるので、画面に戻ったときに数え直す
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (S.view === "home" || S.view === "done")) render(); });
     if (!IN_CLAUDE && !S.db) {
       // オフライン版: 開いたとき・電波が戻ったとき・画面に戻ったときに合わせ、勉強中も3分ごとに送る
       syncAll(true);
