@@ -177,7 +177,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
   const HOUR = 36e5;
   const INTERVALS = [0, 6, 24, 72, 168, 384, 840]; // 箱ごとの次回出題までの時間（6時間, 1日, 3日, 7日, 16日, 35日）
   const MASTER_BOX = 4;
-  const NEW_COUNT = 10; // 「今日の学習」1回に入れる新しい単語の数
+  const NEW_COUNT = 10; // 1回の上限が「なし」のとき、「今日の学習」1回に入れる新しい単語の数
   const RETRY_GAP = 5; // × の単語は5問後にもう一度出す
   const MARK = { o: "◯", t: "△", x: "×" };
 
@@ -436,11 +436,13 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     return { unseen, due, master, weak, did, total: items.length };
   }
   const limitN = () => S.limit === "all" ? Infinity : parseInt(S.limit, 10);
+  // 新しい単語を入れる数 = 上限から復習を引いた残り全部（上限「なし」なら NEW_COUNT まで）
+  const freshN = due => S.limit === "all" ? NEW_COUNT : Math.max(0, limitN() - due);
   // そのリストの「今日の学習」に出る数（buildQueue("today") と同じ数え方）
   function todayOf(id) {
     const c = counts(S.sets[id], S.progs[keyOf(id)] || {});
     const due = Math.min(c.due, limitN());
-    return { due, fresh: Math.min(c.unseen, NEW_COUNT, limitN() - due), rest: c.due - due, did: c.did };
+    return { due, fresh: Math.min(c.unseen, freshN(due)), rest: c.due - due, did: c.did };
   }
   function buildQueue(mode) {
     const now = Date.now();
@@ -448,7 +450,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
       const due = S.items.filter(it => S.prog[it.id] && S.prog[it.id].due <= now)
         .sort((a, b) => (S.prog[a.id].box - S.prog[b.id].box) || (S.prog[a.id].due - S.prog[b.id].due));
       const fresh = S.items.filter(it => !S.prog[it.id]);
-      return [...due, ...fresh.slice(0, NEW_COUNT)].slice(0, limitN());
+      return [...due, ...fresh.slice(0, freshN(due.length))].slice(0, limitN());
     }
     if (mode === "weak") return shuffle(S.items.filter(it => isWeak(S.prog[it.id])));
     return shuffle(S.items);
@@ -561,7 +563,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
           <div><div class="t">全部ランダム</div><div class="d">リストの全問をシャッフルして出題</div></div>
           <div class="n">${c.total}</div></button>
       </div>
-      <div class="opt">今日の学習は、復習を先に出し、余った分に新しい単語を${NEW_COUNT}問まで入れます。◯ が続くと出る間隔が 6時間→1日→3日→7日→16日→35日 と延び、× で最初に戻ります。</div>
+      <div class="opt">今日の学習は、復習を先に出し、1回の上限までの残りを新しい単語で埋めます（上限「なし」のときは、新しい単語は${NEW_COUNT}問まで）。◯ が続くと出る間隔が 6時間→1日→3日→7日→16日→35日 と延び、× で最初に戻ります。</div>
       ${S.study === "sentence" ? `<div class="opt">
         <input type="checkbox" id="wordFirst" ${S.wordFirst ? "checked" : ""}>
         <label for="wordFirst">例文の前に、単語だけを見せる</label>
