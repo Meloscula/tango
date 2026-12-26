@@ -186,6 +186,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     wordFirst: lsGet("wordFirst", "1") === "1",
     study: lsGet("study", "sentence") === "word" ? "word" : "sentence", // sentence = 例文で学習, word = 単語だけ
     limit: lsGet("limit", "20"),
+    autoSpeak: lsGet("autoSpeak", "1") === "1", // 単語・例文が出たら自動で読み上げる
   };
 
   function lsGet(k, d) { try { const v = localStorage.getItem("tango:" + k); return v == null ? d : v; } catch { return d; } }
@@ -456,7 +457,11 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
   // 単語だけモードは 0（単語）→ 2（答え）と進み、例文の段階を飛ばす
   const firstStage = () => (S.study === "word" || S.wordFirst) ? 0 : 1;
   const headword = it => it.w.split(" ")[0];
-  function advance() { if (S.stage < 2) { S.stage = S.study === "word" ? 2 : S.stage + 1; render(); } }
+  function advance() { if (S.stage < 2) { S.stage = S.study === "word" ? 2 : S.stage + 1; render(); autoSpeak(); } }
+  // 新しく出た単語・例文を読み上げる（答えの画面では、同じものを繰り返さない）
+  // iPhone はタップの処理の中でしか声を出せないので、待ち時間を挟まずに呼ぶ
+  function autoSpeak() { if (S.autoSpeak && canSpeak && S.view === "quiz" && S.stage < 2) speakCurrent(); }
+  function hush() { try { speechSynthesis.cancel(); } catch {} }
   function speakCurrent() { const it = S.queue[S.pos]; speak(S.study === "word" || S.stage === 0 ? headword(it) : it.en); }
   function setStudy(v) {
     if (v === S.study) return;
@@ -464,14 +469,14 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     useProg();
     render();
   }
-  async function startToday(id) {
-    await selectList(id);
+  function startToday(id) {
+    showList(id); // 押せる行は単語リストを読み込み済み
     start("today");
   }
   function start(mode) {
     if (!S.dbTried) return; // 記録の読み込みが終わるまで待つ
     S.queue = buildQueue(mode); S.pos = 0; S.stage = firstStage(); S.tally = { o: 0, t: 0, x: 0 }; S.answered = 0;
-    S.view = S.queue.length ? "quiz" : "home"; render();
+    S.view = S.queue.length ? "quiz" : "home"; render(); autoSpeak();
   }
   function answer(r) {
     const item = S.queue[S.pos];
@@ -479,8 +484,9 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     S.tally[r]++; S.answered++;
     if (r === "x") S.queue.splice(Math.min(S.pos + 1 + RETRY_GAP, S.queue.length), 0, item);
     S.pos++; S.stage = firstStage();
+    hush();
     if (S.pos >= S.queue.length) { S.view = "done"; syncAll(false); }
-    render();
+    render(); autoSpeak();
   }
 
   function speak(text) {
@@ -557,6 +563,10 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
         <select id="newCount">${["5", "10", "20", "30", "all"].map(v => `<option value="${v}" ${v === S.newCount ? "selected" : ""}>${v === "all" ? "全部" : v + "問"}</option>`).join("")}</select>
         <span>・ ◯ が続くと出る間隔が 6時間→1日→3日→7日→16日→35日 と延び、× で最初に戻ります</span>
       </div>
+      ${canSpeak ? `<div class="opt">
+        <input type="checkbox" id="autoSpeak" ${S.autoSpeak ? "checked" : ""}>
+        <label for="autoSpeak">${S.study === "word" ? "単語" : "単語・例文"}が出たら自動で読み上げる</label>
+      </div>` : ""}
       ${S.study === "sentence" ? `<div class="opt">
         <input type="checkbox" id="wordFirst" ${S.wordFirst ? "checked" : ""}>
         <label for="wordFirst">例文の前に、単語だけを見せる</label>
@@ -751,7 +761,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     if (b.dataset.study) return setStudy(b.dataset.study);
     if (b.id === "next") return advance();
     if (b.id === "speak") return speakCurrent();
-    if (b.id === "quit" || b.id === "home") { if (b.id === "quit") syncAll(false); S.view = "home"; return render(); }
+    if (b.id === "quit" || b.id === "home") { if (b.id === "quit") { hush(); syncAll(false); } S.view = "home"; return render(); }
     if (b.id === "toTable") { S.view = "table"; return render(); }
     if (b.id === "toSync") { S.view = "sync"; return render(); }
     if (b.id === "doExport") return onExport();
@@ -762,6 +772,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
   });
   app.addEventListener("change", e => {
     if (e.target.id === "newCount") { S.newCount = e.target.value; lsSet("newCount", S.newCount); render(); }
+    if (e.target.id === "autoSpeak") { S.autoSpeak = e.target.checked; lsSet("autoSpeak", S.autoSpeak ? "1" : "0"); }
     if (e.target.id === "wordFirst") { S.wordFirst = e.target.checked; lsSet("wordFirst", S.wordFirst ? "1" : "0"); }
     if (e.target.id === "limit") { S.limit = e.target.value; lsSet("limit", S.limit); render(); }
   });
@@ -778,9 +789,12 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     return S.sets[id];
   }
   async function selectList(id) {
-    const items = await loadItems(id);
+    await loadItems(id);
+    showList(id);
+  }
+  function showList(id) {
     S.listId = id; lsSet("list", id);
-    S.items = items;
+    S.items = S.sets[id];
     useProg();
     S.view = "home"; render();
   }
