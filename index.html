@@ -507,21 +507,24 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
       `<button class="chip" data-list="${esc(l.id)}" aria-pressed="${l.id === S.listId}">${esc(l.title)}</button>`).join("")}</div>`;
   }
 
-  // 全リストの「今日の学習」を並べる。押すとそのリストがすぐ始まる
+  // 全リストの「今日の学習」を並べる。押すとそのリストがすぐ始まる。出す単語がないリストは並べない
   function todayRows() {
-    return `<div class="today" role="group" aria-label="今日の学習">${S.lists.map(l => {
+    const rows = S.lists.map(l => {
       let d = "読み込み中…", n = "…", on = false;
       if (S.dbTried && !S.sets[l.id]) { d = "単語リストを読み込めませんでした"; n = "–"; }
       else if (S.dbTried) {
         const t = todayOf(l.id);
-        on = t.due + t.fresh > 0;
-        n = on ? t.due + t.fresh : "なし";
-        d = [on ? `復習 ${t.due}問 ＋ 新しい単語 ${t.fresh}問` : "", t.rest ? `残りの復習 ${t.rest}問は次の回に` : "", t.did ? `今日 ${t.did}語 学習済み` : ""].filter(Boolean).join(" ・ ") || "今日出す単語はありません";
+        on = true;
+        n = t.due + t.fresh;
+        if (!n) return "";
+        d = [`復習 ${t.due}問 ＋ 新しい単語 ${t.fresh}問`, t.rest ? `残りの復習 ${t.rest}問は次の回に` : "", t.did ? `今日 ${t.did}語 学習済み` : ""].filter(Boolean).join(" ・ ");
       }
       return `<button class="mode" data-today="${esc(l.id)}" ${on ? "" : "disabled"}>
           <div><div class="t">${esc(l.title)}</div><div class="d">${d}</div></div>
           <div class="n">${n}</div></button>`;
-    }).join("")}</div>`;
+    }).join("");
+    return rows ? `<div class="today" role="group" aria-label="今日の学習">${rows}</div>`
+      : `<p class="syncnote">今出す単語はありません。復習の時間が来ると、ここに出ます。</p>`;
   }
 
   function renderHome() {
