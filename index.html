@@ -85,6 +85,8 @@ details.ex .ja { color: var(--muted); margin: 0; }
 .mode .d { font-size: 13px; color: var(--muted); }
 .mode .n { font-family: var(--en); font-size: 22px; font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; }
 .opt { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.topset { justify-content: space-between; font-size: 14px; color: var(--ink); }
+.topset label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 0; }
 .opt select { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
 .linkbtn { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
 
@@ -175,6 +177,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
   const HOUR = 36e5;
   const INTERVALS = [0, 6, 24, 72, 168, 384, 840]; // 箱ごとの次回出題までの時間（6時間, 1日, 3日, 7日, 16日, 35日）
   const MASTER_BOX = 4;
+  const NEW_COUNT = 10; // 「今日の学習」1回に入れる新しい単語の数
   const RETRY_GAP = 5; // × の単語は5問後にもう一度出す
   const MARK = { o: "◯", t: "△", x: "×" };
 
@@ -182,7 +185,6 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     lists: [], listId: null, items: [], prog: {}, db: null, dbTried: false,
     sets: {}, progs: {}, // 全リストの単語（リストID→単語）と、全リスト・両モードの記録（記録のキー→記録）
     view: "home", queue: [], pos: 0, stage: 0, tally: { o: 0, t: 0, x: 0 }, answered: 0,
-    newCount: lsGet("newCount", "10"),
     wordFirst: lsGet("wordFirst", "1") === "1",
     study: lsGet("study", "sentence") === "word" ? "word" : "sentence", // sentence = 例文で学習, word = 単語だけ
     limit: lsGet("limit", "20"),
@@ -437,9 +439,8 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
   // そのリストの「今日の学習」に出る数（buildQueue("today") と同じ数え方）
   function todayOf(id) {
     const c = counts(S.sets[id], S.progs[keyOf(id)] || {});
-    const n0 = S.newCount === "all" ? c.unseen : Math.min(c.unseen, parseInt(S.newCount, 10));
     const due = Math.min(c.due, limitN());
-    return { due, fresh: Math.min(n0, limitN() - due), rest: c.due - due, did: c.did };
+    return { due, fresh: Math.min(c.unseen, NEW_COUNT, limitN() - due), rest: c.due - due, did: c.did };
   }
   function buildQueue(mode) {
     const now = Date.now();
@@ -447,8 +448,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
       const due = S.items.filter(it => S.prog[it.id] && S.prog[it.id].due <= now)
         .sort((a, b) => (S.prog[a.id].box - S.prog[b.id].box) || (S.prog[a.id].due - S.prog[b.id].due));
       const fresh = S.items.filter(it => !S.prog[it.id]);
-      const n = S.newCount === "all" ? fresh.length : parseInt(S.newCount, 10);
-      return [...due, ...fresh.slice(0, n)].slice(0, limitN());
+      return [...due, ...fresh.slice(0, NEW_COUNT)].slice(0, limitN());
     }
     if (mode === "weak") return shuffle(S.items.filter(it => isWeak(S.prog[it.id])));
     return shuffle(S.items);
@@ -528,6 +528,11 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     const c = counts();
     const list = S.lists.find(l => l.id === S.listId);
     app.innerHTML = headerHTML() + `
+      <div class="opt topset">
+        <span><label for="limit">1回の上限</label>
+        <select id="limit">${["10", "20", "30", "50", "all"].map(v => `<option value="${v}" ${v === S.limit ? "selected" : ""}>${v === "all" ? "なし" : v + "問"}</option>`).join("")}</select></span>
+        ${canSpeak ? `<label><input type="checkbox" id="autoSpeak" ${S.autoSpeak ? "checked" : ""}> 自動で読み上げ</label>` : ""}
+      </div>
       <div class="seg" role="group" aria-label="学習のしかた">
         <button data-study="sentence" aria-pressed="${S.study === "sentence"}">例文で学習</button>
         <button data-study="word" aria-pressed="${S.study === "word"}">単語だけ</button>
@@ -553,20 +558,7 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
           <div><div class="t">全部ランダム</div><div class="d">リストの全問をシャッフルして出題</div></div>
           <div class="n">${c.total}</div></button>
       </div>
-      <div class="opt">
-        <label for="limit">1回の上限</label>
-        <select id="limit">${["10", "20", "30", "50", "all"].map(v => `<option value="${v}" ${v === S.limit ? "selected" : ""}>${v === "all" ? "なし" : v + "問"}</option>`).join("")}</select>
-        <span>・ 復習を先に出し、余った分を新しい単語で埋めます</span>
-      </div>
-      <div class="opt">
-        <label for="newCount">1回に出す新しい単語</label>
-        <select id="newCount">${["5", "10", "20", "30", "all"].map(v => `<option value="${v}" ${v === S.newCount ? "selected" : ""}>${v === "all" ? "全部" : v + "問"}</option>`).join("")}</select>
-        <span>・ ◯ が続くと出る間隔が 6時間→1日→3日→7日→16日→35日 と延び、× で最初に戻ります</span>
-      </div>
-      ${canSpeak ? `<div class="opt">
-        <input type="checkbox" id="autoSpeak" ${S.autoSpeak ? "checked" : ""}>
-        <label for="autoSpeak">${S.study === "word" ? "単語" : "単語・例文"}が出たら自動で読み上げる</label>
-      </div>` : ""}
+      <div class="opt">今日の学習は、復習を先に出し、余った分に新しい単語を${NEW_COUNT}問まで入れます。◯ が続くと出る間隔が 6時間→1日→3日→7日→16日→35日 と延び、× で最初に戻ります。</div>
       ${S.study === "sentence" ? `<div class="opt">
         <input type="checkbox" id="wordFirst" ${S.wordFirst ? "checked" : ""}>
         <label for="wordFirst">例文の前に、単語だけを見せる</label>
@@ -771,7 +763,6 @@ td.num { font-variant-numeric: tabular-nums; text-align: center; white-space: no
     if (b.id === "ghClear") { lsSet("ghToken", ""); SY.state = ""; return render(); }
   });
   app.addEventListener("change", e => {
-    if (e.target.id === "newCount") { S.newCount = e.target.value; lsSet("newCount", S.newCount); render(); }
     if (e.target.id === "autoSpeak") { S.autoSpeak = e.target.checked; lsSet("autoSpeak", S.autoSpeak ? "1" : "0"); }
     if (e.target.id === "wordFirst") { S.wordFirst = e.target.checked; lsSet("wordFirst", S.wordFirst ? "1" : "0"); }
     if (e.target.id === "limit") { S.limit = e.target.value; lsSet("limit", S.limit); render(); }
